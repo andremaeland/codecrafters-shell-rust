@@ -1,15 +1,11 @@
+use std::env;
 #[allow(unused_imports)]
 use std::io::{self, Write};
 
-use clap::Parser;
-
-/// Simple program to greet a person
-#[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
-struct Args {}
-
 fn main() {
-    let args = Args::parse();
+    let args: Vec<String> = std::env::args().collect();
 
-    print!("$ ");
+    if !args.is_empty() {
+        println!("{} command not found", args[0],)
+    }
 }
