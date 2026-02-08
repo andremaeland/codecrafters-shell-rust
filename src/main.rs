@@ -12,6 +12,9 @@ fn main() {
 
         stdin.read_line(&mut command).unwrap();
 
-        println!("{}: command not found", command.trim());
+        match command.as_str().trim() {
+            "exit" => break,
+            _ => println!("{}: command not found", command.trim()),
+        }
     }
 }
