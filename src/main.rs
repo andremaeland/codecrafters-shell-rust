@@ -20,14 +20,18 @@ fn main() {
 
         let inputs: Vec<String> = command.split_whitespace().map(|v| v.to_string()).collect();
 
-        let input_command = inputs.iter().next().unwrap();
+        let mut input_iter = inputs.into_iter();
+        let input_command = input_iter.next().unwrap();
+
+        let input_rest: Vec<String> = input_iter.collect();
 
         let mut commands: Vec<Command> = Vec::new();
         if input_command.starts_with("exit") {
             commands.push(Command::Exit)
-        }
-        if input_command.starts_with("echo") {
-            commands.push(Command::Echo(inputs.join(" ")))
+        } else if input_command.starts_with("echo") {
+            commands.push(Command::Echo(input_rest.join(" ")))
+        } else {
+            commands.push(Command::Unknown(input_command));
         }
 
         for command in commands {
