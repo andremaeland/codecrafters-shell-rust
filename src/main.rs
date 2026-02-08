@@ -1,12 +1,9 @@
+use std::io::stdin;
 #[allow(unused_imports)]
 use std::io::{self, Write};
-use std::{
-    env,
-    io::{Stdin, stdin},
-};
 
 fn main() {
-    print!("$ ");
+    println!("$ ");
 
     let mut command = String::new();
     let stdin = stdin();
