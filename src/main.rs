@@ -3,9 +3,10 @@ use std::env;
 use std::io::{self, Write};
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<String> = env::args().collect();
 
-    if !args.is_empty() {
-        println!("{} command not found", args[0],)
-    }
+    let _first = &args[1];
+    let second = &args[2];
+
+    println!("{:?} command not found", second)
 }
