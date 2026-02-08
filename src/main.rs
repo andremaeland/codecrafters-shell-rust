@@ -3,13 +3,15 @@ use std::io::stdin;
 use std::io::{self, Write};
 
 fn main() {
-    print!("$ ");
-    io::stdout().flush().unwrap();
+    loop {
+        print!("$ ");
+        io::stdout().flush().unwrap();
 
-    let mut command = String::new();
-    let stdin = stdin();
+        let mut command = String::new();
+        let stdin = stdin();
 
-    stdin.read_line(&mut command).unwrap();
+        stdin.read_line(&mut command).unwrap();
 
-    println!("{}: command not found", command.trim());
+        println!("{}: command not found", command.trim());
+    }
 }
