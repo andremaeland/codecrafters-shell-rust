@@ -73,33 +73,28 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
-    let mut vars = env::vars();
+    if let Some(paths) = env::var("PATH").ok() {
+        let paths = paths.split(":");
 
-    if let Some((_, paths)) = vars.find(|(key, _)| key.starts_with("PATH")) {
-        let paths: Vec<&str> = paths.split(":").collect();
+        for path_str in paths {
+            let path = Path::new(path_str);
+            let full_path = path.join(command);
 
-        for path in paths {
-            let path = Path::new(path);
+            if full_path.exists() {
+                let file_name = full_path.file_name();
+                let file_meta = full_path
+                    .metadata()
+                    .context(format!("Unable to read metadata from {:?} ", file_name))?;
 
-            if path.is_dir() {
-                for entry in fs::read_dir(path).context("reading directory")? {
-                    let entry = entry?;
+                let file_permissions_mode = file_meta.permissions().mode();
+                let is_any_executable = (file_permissions_mode & 0o111) != 0;
 
-                    let file_name = entry.file_name();
-                    let file_meta = entry
-                        .metadata()
-                        .context(format!("Unable to read metadata from {:?} ", file_name))?;
-
-                    let file_permissions_mode = file_meta.permissions().mode();
-
-                    let is_any_executable = (file_permissions_mode & 0o111) != 0;
-
-                    if file_name == command && is_any_executable {
-                        println!("{} is {}", command, entry.path().to_str().unwrap())
-                    }
+                if is_any_executable {
+                    println!("{} is {}", command, full_path.to_str().unwrap())
                 }
             }
         }
     };
+    println!("{}: not found", command);
     Ok(())
 }
