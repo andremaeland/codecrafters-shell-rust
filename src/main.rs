@@ -33,17 +33,6 @@ impl Command {
 }
 
 fn main() -> anyhow::Result<()> {
-    // let _ = args_iter.next();
-    //
-    // if let Some(path) = args_iter.next()
-    //     && path.starts_with("Path=")
-    //     && let Some((_, paths)) = path.split_once('=')
-    // {
-    //     for directory in paths.split(':') {
-    //         println!("Directory: {}", directory);
-    //     }
-    // }
-
     loop {
         print!("$ ");
         io::stdout().flush().unwrap();
