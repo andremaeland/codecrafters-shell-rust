@@ -1,3 +1,4 @@
+use std::env;
 use std::io::stdin;
 use std::io::{self, Write};
 
@@ -26,6 +27,15 @@ impl Command {
 }
 
 fn main() {
+    let args = env::args();
+    let mut args_iter = args.into_iter();
+
+    let _ = args_iter.next();
+
+    if let Some(path) = args_iter.next() {
+        println!("second {}", path);
+    }
+
     loop {
         print!("$ ");
         io::stdout().flush().unwrap();
@@ -64,3 +74,5 @@ fn main() {
         };
     }
 }
+
+// fn handle_type_execute() {}
