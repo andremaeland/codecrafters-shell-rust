@@ -106,7 +106,7 @@ fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
                     let is_any_executable = (file_permissions_mode & 0o111) != 0;
 
                     if file_name == command && is_any_executable {
-                        println!("{} is {:?}", command, entry.path())
+                        println!("{} is {}", command, entry.path().to_str().unwrap())
                     }
                 }
             }
