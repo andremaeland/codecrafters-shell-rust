@@ -82,7 +82,6 @@ fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
             let path = Path::new(path);
 
             if path.is_dir() {
-                println!("directory {:?}", path);
                 for entry in fs::read_dir(path).context("reading directory")? {
                     let entry = entry?;
 
