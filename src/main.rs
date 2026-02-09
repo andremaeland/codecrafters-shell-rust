@@ -1,11 +1,28 @@
-#[allow(unused_imports)]
+use std::io::stdin;
 use std::io::{self, Write};
-use std::{io::stdin, os::unix::process};
 
 enum Command {
     Exit,
-    Echo(String),
-    Unknown(String),
+    Echo,
+    Type,
+}
+
+impl Command {
+    fn from_str(command: &str) -> Option<Self> {
+        match command.trim() {
+            "exit" => Some(Self::Exit),
+            "echo" => Some(Self::Echo),
+            "type" => Some(Self::Type),
+            _ => None,
+        }
+    }
+    fn to_str(&self) -> &str {
+        match self {
+            Command::Exit => "exit",
+            Command::Echo => "echo",
+            Command::Type => "type",
+        }
+    }
 }
 
 fn main() {
@@ -18,28 +35,32 @@ fn main() {
 
         stdin.read_line(&mut command).unwrap();
 
-        let inputs: Vec<String> = command.split_whitespace().map(|v| v.to_string()).collect();
+        let inputs: Vec<&str> = command.split_whitespace().collect();
 
         let mut input_iter = inputs.into_iter();
         let input_command = input_iter.next().unwrap();
 
-        let input_rest: Vec<String> = input_iter.collect();
+        let current_command = Command::from_str(input_command);
 
-        let mut commands: Vec<Command> = Vec::new();
-        if input_command.starts_with("exit") {
-            commands.push(Command::Exit)
-        } else if input_command.starts_with("echo") {
-            commands.push(Command::Echo(input_rest.join(" ")))
-        } else {
-            commands.push(Command::Unknown(input_command));
-        }
+        if let Some(command) = current_command {
+            let input_rest: Vec<&str> = input_iter.collect();
+            let input_rest_string = input_rest.join(" ");
 
-        for command in commands {
             match command {
                 Command::Exit => std::process::exit(0),
-                Command::Echo(v) => println!("{}", v),
-                Command::Unknown(v) => println!("{}: command not found", v),
+                Command::Echo => println!("{}", input_rest_string),
+                Command::Type => {
+                    let mut rest_iter = input_rest.into_iter();
+                    let second_input = rest_iter.next().unwrap();
+                    if let Some(command) = Command::from_str(second_input) {
+                        println!("{}: is a shell builtin", command.to_str())
+                    } else {
+                        println!("{}: command not found", command.to_str())
+                    }
+                }
             }
-        }
+        } else {
+            println!("{}: command not found", input_command);
+        };
     }
 }
