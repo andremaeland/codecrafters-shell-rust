@@ -55,7 +55,7 @@ fn main() {
                     if let Some(command) = Command::from_str(second_input) {
                         println!("{} is a shell builtin", command.to_str())
                     } else {
-                        println!("{}: command not found", command.to_str())
+                        println!("{}: command not found", second_input)
                     }
                 }
             }
