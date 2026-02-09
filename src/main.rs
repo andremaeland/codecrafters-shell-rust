@@ -1,6 +1,12 @@
-use std::env;
+use std::env::{self, Vars};
+use std::fmt::format;
+use std::fs::{self, DirEntry};
 use std::io::stdin;
 use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+use anyhow::{Context, Ok};
 
 enum Command {
     Exit,
@@ -26,15 +32,17 @@ impl Command {
     }
 }
 
-fn main() {
-    let args = env::args();
-    let mut args_iter = args.into_iter();
-
-    let _ = args_iter.next();
-
-    if let Some(path) = args_iter.next() {
-        println!("second {}", path);
-    }
+fn main() -> anyhow::Result<()> {
+    // let _ = args_iter.next();
+    //
+    // if let Some(path) = args_iter.next()
+    //     && path.starts_with("Path=")
+    //     && let Some((_, paths)) = path.split_once('=')
+    // {
+    //     for directory in paths.split(':') {
+    //         println!("Directory: {}", directory);
+    //     }
+    // }
 
     loop {
         print!("$ ");
@@ -65,7 +73,7 @@ fn main() {
                     if let Some(command) = Command::from_str(second_input) {
                         println!("{} is a shell builtin", command.to_str())
                     } else {
-                        println!("{}: not found", second_input)
+                        let _ = check_for_command_in_path(second_input);
                     }
                 }
             }
@@ -75,4 +83,34 @@ fn main() {
     }
 }
 
-// fn handle_type_execute() {}
+fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
+    let mut vars = env::vars();
+
+    if let Some((_, paths)) = vars.find(|(key, _)| key.starts_with("PATH")) {
+        let directories: Vec<&str> = paths.split(":").collect();
+
+        for directory in directories {
+            let path = Path::new(directory);
+
+            if path.is_dir() {
+                for entry in fs::read_dir(path).context("reading directory")? {
+                    let entry = entry?;
+
+                    let file_name = entry.file_name();
+                    let file_meta = entry
+                        .metadata()
+                        .context(format!("Unable to read metadata from {:?} ", file_name))?;
+
+                    let file_permissions_mode = file_meta.permissions().mode();
+
+                    let is_any_executable = (file_permissions_mode & 0o111) != 0;
+
+                    if file_name == command && is_any_executable {
+                        println!("{} is {:?}", command, entry.path())
+                    }
+                }
+            }
+        }
+    };
+    Ok(())
+}
