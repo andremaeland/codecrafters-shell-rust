@@ -82,20 +82,22 @@ fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
             let path = Path::new(directory);
 
             if path.is_dir() {
-                for entry in fs::read_dir(path).context("reading directory")? {
-                    let entry = entry?;
+                if path != "/usr/bin/cat" {
+                    for entry in fs::read_dir(path).context("reading directory")? {
+                        let entry = entry?;
 
-                    let file_name = entry.file_name();
-                    let file_meta = entry
-                        .metadata()
-                        .context(format!("Unable to read metadata from {:?} ", file_name))?;
+                        let file_name = entry.file_name();
+                        let file_meta = entry
+                            .metadata()
+                            .context(format!("Unable to read metadata from {:?} ", file_name))?;
 
-                    let file_permissions_mode = file_meta.permissions().mode();
+                        let file_permissions_mode = file_meta.permissions().mode();
 
-                    let is_any_executable = (file_permissions_mode & 0o111) != 0;
+                        let is_any_executable = (file_permissions_mode & 0o111) != 0;
 
-                    if file_name == command && is_any_executable {
-                        println!("{} is {}", command, entry.path().to_str().unwrap())
+                        if file_name == command && is_any_executable {
+                            println!("{} is {}", command, entry.path().to_str().unwrap())
+                        }
                     }
                 }
             }
