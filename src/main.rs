@@ -81,7 +81,11 @@ fn main() {
         } else {
             match check_for_command_in_path(input_command) {
                 Some(_) => {
-                    Command::new(input_command).args(input_rest).spawn();
+                    let child = Command::new(input_command)
+                        .args(input_rest)
+                        .spawn()
+                        .unwrap()
+                        .wait();
                 }
                 _ => todo!(),
             }
