@@ -88,7 +88,7 @@ fn main() {
                         .wait();
                 }
                 _ => {
-                    println!("{}: not found", second_input);
+                    println!("{}: not found", input_command);
                 }
             }
         }
