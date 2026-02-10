@@ -1,4 +1,5 @@
 use std::env::{self, Vars};
+use std::ffi::OsStr;
 use std::fmt::format;
 use std::fs::{self, DirEntry};
 use std::io::stdin;
@@ -65,42 +66,52 @@ fn main() {
                     let second_input = rest_iter.next().unwrap();
                     if let Some(command) = BuiltinCommand::from_str(second_input) {
                         println!("{} is a shell builtin", command.to_str())
-                    } else if let Ok(full_path) = check_for_command_in_path(second_input) {
-                        println!("{} is {}", second_input, full_path);
+                    } else {
+                        match check_for_command_in_path(second_input) {
+                            Some(full_path) => {
+                                println!("{} is {}", second_input, full_path);
+                            }
+                            None => {
+                                println!("{}: not found", second_input);
+                            }
+                        }
                     }
                 }
             }
-        } else if let Ok(full_path) = check_for_command_in_path(input_command) {
-            Command::new(input_command).args(input_rest).exec();
+        } else {
+            match check_for_command_in_path(input_command) {
+                Some(_) => {
+                    Command::new(input_command).args(input_rest).spawn();
+                }
+                _ => todo!(),
+            }
         }
     }
 }
 
-fn check_for_command_in_path(command: &str) -> anyhow::Result<String> {
-    let paths = env::var("PATH").context("Failed")?;
+fn check_for_command_in_path(command: &str) -> Option<String> {
+    if let Some(paths) = env::var_os("PATH") {
+        for path in env::split_paths(&paths) {
+            let full_path = path.join(command);
 
-    let paths: Vec<&str> = paths.split(':').collect();
+            for entry in path.read_dir().unwrap() {
+                let entry = entry.unwrap();
 
-    for path in paths {
-        let path = Path::new(path);
-        let full_path = path.join(command);
+                if entry.file_name() == command {
+                    let file_meta = full_path.metadata().unwrap();
 
-        for entry in path.read_dir().context("failed to read dir")? {
-            let entry = entry?;
+                    let file_permissions_mode = file_meta.permissions().mode();
+                    let is_any_executable = (file_permissions_mode & 0o111) != 0;
 
-            if entry.file_name() == command {
-                let file_meta = full_path.metadata().unwrap();
-
-                let file_permissions_mode = file_meta.permissions().mode();
-                let is_any_executable = (file_permissions_mode & 0o111) != 0;
-
-                if is_any_executable {
-                    return Ok(full_path.to_str().unwrap().to_string());
+                    if is_any_executable {
+                        return Some(full_path.to_str().unwrap().to_string());
+                    }
                 }
             }
         }
-    }
-    println!("{}: not found", command);
 
-    Ok("".to_string())
+        None
+    } else {
+        None
+    }
 }
