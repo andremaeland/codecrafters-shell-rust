@@ -6,6 +6,8 @@ use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use std::process::Command;
+
 use anyhow::{Result, anyhow};
 
 use anyhow::Context;
@@ -50,11 +52,10 @@ fn main() {
         let input_command = input_iter.next().unwrap();
 
         let current_command = BuiltinCommand::from_str(input_command);
+        let input_rest: Vec<&str> = input_iter.collect();
+        let input_rest_string = input_rest.join(" ");
 
         if let Some(command) = current_command {
-            let input_rest: Vec<&str> = input_iter.collect();
-            let input_rest_string = input_rest.join(" ");
-
             match command {
                 BuiltinCommand::Exit => std::process::exit(0),
                 BuiltinCommand::Echo => println!("{}", input_rest_string),
@@ -68,8 +69,8 @@ fn main() {
                     }
                 }
             }
-        } else {
-            println!("{}: command not found", input_command);
+        } else if let Ok(full_path) = check_for_command_in_path(input_command) {
+            Command::new(full_path).args(input_rest);
         }
     }
 }
@@ -77,7 +78,7 @@ fn main() {
 fn check_for_command_in_path(command: &str) -> anyhow::Result<String> {
     let paths = env::var("PATH").context("Failed")?;
 
-    let paths = paths.split(':');
+    let paths: Vec<&str> = paths.split(':').collect();
 
     for path in paths {
         let path = Path::new(path);
@@ -98,6 +99,7 @@ fn check_for_command_in_path(command: &str) -> anyhow::Result<String> {
             }
         }
     }
+    println!("{}: not found", command);
 
     Ok("".to_string())
 }
