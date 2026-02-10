@@ -4,6 +4,7 @@ use std::fs::{self, DirEntry};
 use std::io::stdin;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 
 use std::process::Command;
@@ -70,7 +71,7 @@ fn main() {
                 }
             }
         } else if let Ok(full_path) = check_for_command_in_path(input_command) {
-            Command::new(full_path).args(input_rest);
+            Command::new(full_path).args(input_rest).exec();
         }
     }
 }
