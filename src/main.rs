@@ -71,7 +71,7 @@ fn main() {
                 }
             }
         } else if let Ok(full_path) = check_for_command_in_path(input_command) {
-            Command::new(full_path).args(input_rest).exec();
+            Command::new(input_command).args(input_rest).exec();
         }
     }
 }
