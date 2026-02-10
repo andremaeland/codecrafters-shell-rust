@@ -6,15 +6,17 @@ use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use anyhow::{Context, Ok};
+use anyhow::{Result, anyhow};
 
-enum Command {
+use anyhow::Context;
+
+enum BuiltinCommand {
     Exit,
     Echo,
     Type,
 }
 
-impl Command {
+impl BuiltinCommand {
     fn from_str(command: &str) -> Option<Self> {
         match command.trim() {
             "exit" => Some(Self::Exit),
@@ -25,14 +27,14 @@ impl Command {
     }
     fn to_str(&self) -> &str {
         match self {
-            Command::Exit => "exit",
-            Command::Echo => "echo",
-            Command::Type => "type",
+            BuiltinCommand::Exit => "exit",
+            BuiltinCommand::Echo => "echo",
+            BuiltinCommand::Type => "type",
         }
     }
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     loop {
         print!("$ ");
         io::stdout().flush().unwrap();
@@ -47,55 +49,55 @@ fn main() -> anyhow::Result<()> {
         let mut input_iter = inputs.into_iter();
         let input_command = input_iter.next().unwrap();
 
-        let current_command = Command::from_str(input_command);
+        let current_command = BuiltinCommand::from_str(input_command);
 
         if let Some(command) = current_command {
             let input_rest: Vec<&str> = input_iter.collect();
             let input_rest_string = input_rest.join(" ");
 
             match command {
-                Command::Exit => std::process::exit(0),
-                Command::Echo => println!("{}", input_rest_string),
-                Command::Type => {
+                BuiltinCommand::Exit => std::process::exit(0),
+                BuiltinCommand::Echo => println!("{}", input_rest_string),
+                BuiltinCommand::Type => {
                     let mut rest_iter = input_rest.into_iter();
                     let second_input = rest_iter.next().unwrap();
-                    if let Some(command) = Command::from_str(second_input) {
+                    if let Some(command) = BuiltinCommand::from_str(second_input) {
                         println!("{} is a shell builtin", command.to_str())
-                    } else {
-                        let _ = check_for_command_in_path(second_input);
+                    } else if let Ok(full_path) = check_for_command_in_path(second_input) {
+                        println!("{} is {}", second_input, full_path);
                     }
                 }
             }
         } else {
             println!("{}: command not found", input_command);
-        };
+        }
     }
 }
 
-fn check_for_command_in_path(command: &str) -> anyhow::Result<()> {
-    if let Some(paths) = env::var("PATH").ok() {
-        let paths = paths.split(":");
+fn check_for_command_in_path(command: &str) -> anyhow::Result<String> {
+    let paths = env::var("PATH").context("Failed")?;
 
-        for path_str in paths {
-            let path = Path::new(path_str);
-            let full_path = path.join(command);
+    let paths = paths.split(':');
 
-            if full_path.exists() {
-                let file_name = full_path.file_name();
-                let file_meta = full_path
-                    .metadata()
-                    .context(format!("Unable to read metadata from {:?} ", file_name))?;
+    for path in paths {
+        let path = Path::new(path);
+        let full_path = path.join(command);
+
+        for entry in path.read_dir().context("failed to read dir")? {
+            let entry = entry?;
+
+            if entry.file_name() == command {
+                let file_meta = full_path.metadata().unwrap();
 
                 let file_permissions_mode = file_meta.permissions().mode();
                 let is_any_executable = (file_permissions_mode & 0o111) != 0;
 
                 if is_any_executable {
-                    println!("{} is {}", command, full_path.to_str().unwrap());
-                    return Ok(());
+                    return Ok(full_path.to_str().unwrap().to_string());
                 }
             }
         }
-    };
-    println!("{}: not found", command);
-    Ok(())
+    }
+
+    Ok("".to_string())
 }
