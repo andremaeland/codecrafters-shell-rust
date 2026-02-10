@@ -87,7 +87,9 @@ fn main() {
                         .unwrap()
                         .wait();
                 }
-                _ => todo!(),
+                _ => {
+                    println!("{}: not found", second_input);
+                }
             }
         }
     }
