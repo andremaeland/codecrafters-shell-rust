@@ -79,7 +79,7 @@ fn main() -> anyhow::Result<()> {
                             .unwrap()
                             .wait();
                     }
-                    None => todo!(),
+                    None => println!("{}: command not found", user_command.cmd),
                 }
             }
         }
