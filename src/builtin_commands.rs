@@ -5,6 +5,7 @@ pub enum BuiltinCommand {
     Echo,
     Type,
     Pwd,
+    Cd,
 }
 
 impl FromStr for BuiltinCommand {
@@ -16,6 +17,7 @@ impl FromStr for BuiltinCommand {
             "echo" => Ok(Self::Echo),
             "type" => Ok(Self::Type),
             "pwd" => Ok(Self::Pwd),
+            "cd" => Ok(Self::Cd),
             _ => Err(()),
         }
     }
@@ -28,6 +30,7 @@ impl fmt::Display for BuiltinCommand {
             BuiltinCommand::Echo => "echo",
             BuiltinCommand::Type => "type",
             BuiltinCommand::Pwd => "pwd",
+            BuiltinCommand::Cd => "cd",
         };
         write!(f, "{}", s)
     }

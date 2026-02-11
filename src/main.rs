@@ -2,10 +2,10 @@ use std::env;
 use std::fs::DirEntry;
 use std::io::stdin;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::Command;
 use std::str::FromStr;
 
-use anyhow::Context;
 use codecrafters_shell::builtin_commands::BuiltinCommand;
 use codecrafters_shell::executeables::{get_external_executables_in_path, search_for_executable};
 use codecrafters_shell::user_command::UserCommand;
@@ -36,6 +36,10 @@ fn main() -> anyhow::Result<()> {
                         handle_command_type(second_command, &executables_in_path);
                     }
                     BuiltinCommand::Pwd => handle_builtin_pwd(),
+                    BuiltinCommand::Cd => {
+                        let second_command = user_command.args.first().unwrap();
+                        handle_builtin_cd(second_command)
+                    }
                 }
             } else {
                 match search_for_executable(&executables_in_path, user_command.cmd) {
@@ -67,5 +71,11 @@ fn handle_command_type(second_command: &str, executables_in_path: &[DirEntry]) {
 fn handle_builtin_pwd() {
     if let Ok(path) = env::current_dir() {
         println!("{}", path.display())
+    }
+}
+
+fn handle_builtin_cd(arg: &str) {
+    if arg.starts_with("/") {
+        assert!(env::set_current_dir(arg).is_ok());
     }
 }
