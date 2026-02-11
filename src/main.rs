@@ -75,7 +75,7 @@ fn handle_builtin_pwd() {
 }
 
 fn handle_builtin_cd(arg: &str) {
-    if arg.starts_with("/") {
-        assert!(env::set_current_dir(arg).is_ok());
+    if arg.starts_with("/") && env::set_current_dir(arg).is_err() {
+        println!("cd: {}: No such file or directory", arg);
     }
 }
