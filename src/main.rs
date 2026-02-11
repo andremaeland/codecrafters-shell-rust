@@ -6,7 +6,7 @@ use std::io::stdin;
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use std::process::Command;
 
@@ -22,7 +22,7 @@ enum BuiltinCommand {
 
 impl BuiltinCommand {
     fn from_str(command: &str) -> Option<Self> {
-        match command.trim() {
+        match command {
             "exit" => Some(Self::Exit),
             "echo" => Some(Self::Echo),
             "type" => Some(Self::Type),
@@ -38,57 +38,48 @@ impl BuiltinCommand {
     }
 }
 
-fn main() {
+fn main() -> anyhow::Result<()> {
+    let executables_in_path = get_external_executables_in_path()?;
     loop {
         print!("$ ");
         io::stdout().flush().unwrap();
 
-        let mut command = String::new();
+        let mut user_input = String::new();
         let stdin = stdin();
 
-        stdin.read_line(&mut command).unwrap();
+        stdin.read_line(&mut user_input)?;
 
-        let inputs: Vec<&str> = command.split_whitespace().collect();
+        if let Some(user_command) = UserCommand::parse_user_input(&user_input) {
+            let builtint_command = BuiltinCommand::from_str(&user_command.cmd);
 
-        let mut input_iter = inputs.into_iter();
-        let input_command = input_iter.next().unwrap();
+            if let Some(command) = builtint_command {
+                let args = user_command.args.join(" ");
 
-        let current_command = BuiltinCommand::from_str(input_command);
-        let input_rest: Vec<&str> = input_iter.collect();
-        let input_rest_string = input_rest.join(" ");
-
-        if let Some(command) = current_command {
-            match command {
-                BuiltinCommand::Exit => std::process::exit(0),
-                BuiltinCommand::Echo => println!("{}", input_rest_string),
-                BuiltinCommand::Type => {
-                    let mut rest_iter = input_rest.into_iter();
-                    let second_input = rest_iter.next().unwrap();
-                    if let Some(command) = BuiltinCommand::from_str(second_input) {
-                        println!("{} is a shell builtin", command.to_str())
-                    } else {
-                        match check_for_command_in_path(second_input) {
-                            Some(full_path) => {
-                                println!("{} is {}", second_input, full_path);
-                            }
-                            None => {
-                                println!("{}: not found", second_input);
+                match command {
+                    BuiltinCommand::Exit => std::process::exit(0),
+                    BuiltinCommand::Echo => println!("{}", args),
+                    BuiltinCommand::Type => {
+                        if let Some(command) = BuiltinCommand::from_str(&args) {
+                            println!("{} is a shell builtin", command.to_str())
+                        } else {
+                            let second_command = user_command.args.first().unwrap();
+                            match search_for_executable(&executables_in_path, second_command) {
+                                Some(v) => println!("{} is {}", second_command, v.display()),
+                                None => println!("{}: not found", second_command),
                             }
                         }
                     }
                 }
-            }
-        } else {
-            match check_for_command_in_path(input_command) {
-                Some(_) => {
-                    let child = Command::new(input_command)
-                        .args(input_rest)
-                        .spawn()
-                        .unwrap()
-                        .wait();
-                }
-                _ => {
-                    println!("{}: not found", input_command);
+            } else {
+                match search_for_executable(&executables_in_path, user_command.cmd) {
+                    Some(_) => {
+                        let _ = Command::new(user_command.cmd)
+                            .args(user_command.args)
+                            .spawn()
+                            .unwrap()
+                            .wait();
+                    }
+                    None => todo!(),
                 }
             }
         }
@@ -119,5 +110,76 @@ fn check_for_command_in_path(command: &str) -> Option<String> {
         None
     } else {
         None
+    }
+}
+
+fn search_for_executable(executables: &Vec<DirEntry>, search: &str) -> Option<PathBuf> {
+    let executable = executables
+        .into_iter()
+        .find(|entry| entry.file_name() == search && is_executable(entry))?;
+
+    let full_path = executable.path();
+
+    Some(full_path)
+}
+
+fn is_executable(entry: &DirEntry) -> bool {
+    if let Ok(meta_data) = entry.metadata() {
+        let file_permissions_mode = meta_data.permissions().mode();
+        let is_any_executable = (file_permissions_mode & 0o111) != 0;
+
+        return is_any_executable;
+    }
+    false
+}
+// let file_meta = full_path.metadata().unwrap();
+//
+// let file_permissions_mode = file_meta.permissions().mode();
+// let is_any_executable = (file_permissions_mode & 0o111) != 0;
+//
+// if is_any_executable {
+//     return Ok(full_path.to_str().unwrap().to_string());
+// }
+
+fn get_external_executables_in_path() -> anyhow::Result<Vec<DirEntry>> {
+    let mut executables: Vec<DirEntry> = Vec::new();
+
+    if let Some(paths) = env::var_os("PATH") {
+        for path in env::split_paths(&paths) {
+            if path.is_dir() {
+                for entry in path
+                    .read_dir()
+                    .context(format!("Failed to read directory in {}", path.display()))?
+                {
+                    let entry = entry?;
+
+                    executables.push(entry);
+                }
+            }
+        }
+    }
+    Ok(executables)
+}
+
+struct UserCommand<'a> {
+    cmd: &'a str,
+    args: Vec<&'a str>,
+}
+
+impl<'a> UserCommand<'a> {
+    fn parse_user_input(input: &'a str) -> Option<Self> {
+        let input_trimmed = input.trim();
+        let mut input_iter = input_trimmed.split_whitespace();
+
+        let first = input_iter.next()?;
+
+        let rest: Vec<&str> = input_iter.collect();
+
+        let user_command = Self {
+            cmd: first,
+            args: rest,
+        };
+
+        Some(user_command)
     }
 }
