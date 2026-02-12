@@ -1,4 +1,5 @@
-use std::env;
+use std::env::{self, home_dir};
+use std::ffi::OsStr;
 use std::fs::DirEntry;
 use std::io::stdin;
 use std::io::{self, Write};
@@ -80,18 +81,21 @@ fn handle_builtin_pwd() {
 }
 
 fn handle_builtin_cd(args: &str) {
-    let path = Path::new(args);
+    let path = parse_path_from_args(args);
 
-    if env::set_current_dir(path).is_err() {
+    if env::set_current_dir(&path).is_err() {
         println!("cd: {}: No such file or directory", path.display());
     };
 }
 
-// fn args_to_path(str_path: &str) {
-//     let path = Path::new(str_path);
-//     let components = path.components().collect::<Vec<_>>();
-//
-//     for comp in components {
-//         println!("compon: {:?}", comp)
-//     }
-// }
+fn parse_path_from_args(args: &str) -> PathBuf {
+    let path = Path::new(args);
+
+    if path.starts_with("~")
+        && let Some(home) = env::home_dir()
+    {
+        return home;
+    }
+
+    path.to_path_buf()
+}
