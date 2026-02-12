@@ -2,10 +2,11 @@ use std::env;
 use std::fs::DirEntry;
 use std::io::stdin;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
 
+use anyhow::Context;
 use codecrafters_shell::builtin_commands::BuiltinCommand;
 use codecrafters_shell::executeables::{get_external_executables_in_path, search_for_executable};
 use codecrafters_shell::user_command::UserCommand;
@@ -14,7 +15,7 @@ fn main() -> anyhow::Result<()> {
     let executables_in_path = get_external_executables_in_path()?;
     loop {
         print!("$ ");
-        io::stdout().flush().unwrap();
+        io::stdout().flush().context("failed to flush")?;
 
         let mut user_input = String::new();
         let stdin = stdin();
@@ -33,7 +34,7 @@ fn main() -> anyhow::Result<()> {
                     }
                     BuiltinCommand::Type => {
                         let second_command = user_command.args.first().unwrap();
-                        handle_command_type(second_command, &executables_in_path);
+                        handle_builtin_type(second_command, &executables_in_path);
                     }
                     BuiltinCommand::Pwd => handle_builtin_pwd(),
                     BuiltinCommand::Cd => {
@@ -45,9 +46,13 @@ fn main() -> anyhow::Result<()> {
                 match search_for_executable(&executables_in_path, user_command.cmd) {
                     Some(_) => {
                         let _ = Command::new(user_command.cmd)
-                            .args(user_command.args)
+                            .args(&user_command.args)
                             .spawn()
-                            .unwrap()
+                            .context(format!(
+                                "failed to spawn with command: {} - args: {}",
+                                user_command.cmd,
+                                user_command.args.join("")
+                            ))?
                             .wait();
                     }
                     None => println!("{}: command not found", user_command.cmd),
@@ -57,7 +62,7 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-fn handle_command_type(second_command: &str, executables_in_path: &[DirEntry]) {
+fn handle_builtin_type(second_command: &str, executables_in_path: &[DirEntry]) {
     if let Ok(command) = BuiltinCommand::from_str(second_command) {
         println!("{} is a shell builtin", command)
     } else {
@@ -74,8 +79,19 @@ fn handle_builtin_pwd() {
     }
 }
 
-fn handle_builtin_cd(arg: &str) {
-    if arg.starts_with("/") && env::set_current_dir(arg).is_err() {
-        println!("cd: {}: No such file or directory", arg);
-    }
+fn handle_builtin_cd(args: &str) {
+    let path = Path::new(args);
+
+    if env::set_current_dir(path).is_err() {
+        println!("cd: {}: No such file or directory", path.display());
+    };
 }
+
+// fn args_to_path(str_path: &str) {
+//     let path = Path::new(str_path);
+//     let components = path.components().collect::<Vec<_>>();
+//
+//     for comp in components {
+//         println!("compon: {:?}", comp)
+//     }
+// }
