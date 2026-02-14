@@ -1,22 +1,15 @@
 pub struct UserCommand<'a> {
     pub cmd: &'a str,
-    pub args: Vec<&'a str>,
+    pub args: Option<&'a str>,
 }
 
 impl<'a> UserCommand<'a> {
     pub fn parse_user_input(input: &'a str) -> Option<Self> {
         let input_trimmed = input.trim();
-        let mut input_iter = input_trimmed.split_whitespace();
+        let (cmd, rest) = input_trimmed.split_once(" ")?;
 
-        let first = input_iter.next()?;
+        let rest = if rest.is_empty() { None } else { Some(rest) };
 
-        let rest: Vec<&str> = input_iter.collect();
-
-        let user_command = Self {
-            cmd: first,
-            args: rest,
-        };
-
-        Some(user_command)
+        Some(Self { cmd, args: rest })
     }
 }

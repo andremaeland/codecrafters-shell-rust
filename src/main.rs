@@ -1,19 +1,28 @@
-use std::env::{self, home_dir};
-use std::ffi::OsStr;
-use std::fs::DirEntry;
-use std::io::stdin;
+use std::env::{self};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
+use std::{fs::DirEntry, io::stdin};
 
 use anyhow::Context;
 use codecrafters_shell::builtin_commands::BuiltinCommand;
 use codecrafters_shell::executeables::{get_external_executables_in_path, search_for_executable};
 use codecrafters_shell::user_command::UserCommand;
+use nom::branch::alt;
+use nom::bytes::complete::{take_until, take_while, take_while1};
+use nom::bytes::is_not;
+use nom::character::complete::{char, space0, space1};
+use nom::combinator::{map, recognize};
+use nom::multi::{many0, many1, separated_list1};
+use nom::sequence::{delimited, preceded};
+use nom::{IResult, Parser};
+
+use nom::multi::fold;
 
 fn main() -> anyhow::Result<()> {
-    let executables_in_path = get_external_executables_in_path()?;
+    let executables = get_external_executables_in_path()?;
+
     loop {
         print!("$ ");
         io::stdout().flush().context("failed to flush")?;
@@ -30,46 +39,66 @@ fn main() -> anyhow::Result<()> {
                 match command {
                     BuiltinCommand::Exit => std::process::exit(0),
                     BuiltinCommand::Echo => {
-                        let args = user_command.args.join(" ");
-                        println!("{}", args)
+                        handle_builtin_echo(user_command.args);
                     }
                     BuiltinCommand::Type => {
-                        let second_command = user_command.args.first().unwrap();
-                        handle_builtin_type(second_command, &executables_in_path);
+                        handle_builtin_type(user_command.args, &executables);
                     }
                     BuiltinCommand::Pwd => handle_builtin_pwd(),
-                    BuiltinCommand::Cd => {
-                        let second_command = user_command.args.first().unwrap();
-                        handle_builtin_cd(second_command)
-                    }
+                    BuiltinCommand::Cd => handle_builtin_cd(user_command.args),
                 }
             } else {
-                match search_for_executable(&executables_in_path, user_command.cmd) {
-                    Some(_) => {
-                        let _ = Command::new(user_command.cmd)
-                            .args(&user_command.args)
-                            .spawn()
-                            .context(format!(
-                                "failed to spawn with command: {} - args: {}",
-                                user_command.cmd,
-                                user_command.args.join("")
-                            ))?
-                            .wait();
-                    }
-                    None => println!("{}: command not found", user_command.cmd),
-                }
+                let _ = maybe_run_executable(&executables, user_command);
             }
         }
     }
 }
 
-fn handle_builtin_type(second_command: &str, executables_in_path: &[DirEntry]) {
-    if let Ok(command) = BuiltinCommand::from_str(second_command) {
-        println!("{} is a shell builtin", command)
-    } else {
-        match search_for_executable(executables_in_path, second_command) {
-            Some(v) => println!("{} is {}", second_command, v.display()),
-            None => println!("{}: not found", second_command),
+fn maybe_run_executable(executables: &[DirEntry], user_command: UserCommand) -> anyhow::Result<()> {
+    let command = user_command.cmd;
+
+    match search_for_executable(executables, command) {
+        Some(_) => {
+            if let Some(args_str) = user_command.args {
+                let args = args_str.split_whitespace().collect::<Vec<&str>>();
+                let _ = Command::new(user_command.cmd)
+                    .args(args)
+                    .spawn()
+                    .context(format!(
+                        "failed to spawn with command: {} - args: {}",
+                        command, args_str
+                    ))?
+                    .wait();
+            }
+        }
+        None => println!("{}: command not found", user_command.cmd),
+    }
+    Ok(())
+}
+fn handle_builtin_echo(args: Option<&str>) {
+    if let Some(args) = args {
+        match parse_args_command(args) {
+            Ok((input, found)) => {
+                println!("found: {:}", found.join(" "));
+            }
+            Err(err) => {
+                println!("err: {:?}", err)
+            }
+        }
+
+        println!("{}", args);
+    }
+}
+
+fn handle_builtin_type(args: Option<&str>, executables_in_path: &[DirEntry]) {
+    if let Some(args) = args {
+        if let Ok(command) = BuiltinCommand::from_str(args) {
+            println!("{} is a shell builtin", command)
+        } else {
+            match search_for_executable(executables_in_path, args) {
+                Some(full_path) => println!("{} is {}", args, full_path.display()),
+                None => println!("{}: not found", args),
+            }
         }
     }
 }
@@ -80,12 +109,14 @@ fn handle_builtin_pwd() {
     }
 }
 
-fn handle_builtin_cd(args: &str) {
-    let path = parse_path_from_args(args);
+fn handle_builtin_cd(args: Option<&str>) {
+    if let Some(args) = args {
+        let path = parse_path_from_args(args);
 
-    if env::set_current_dir(&path).is_err() {
-        println!("cd: {}: No such file or directory", path.display());
-    };
+        if env::set_current_dir(&path).is_err() {
+            println!("cd: {}: No such file or directory", path.display());
+        };
+    }
 }
 
 fn parse_path_from_args(args: &str) -> PathBuf {
@@ -98,4 +129,24 @@ fn parse_path_from_args(args: &str) -> PathBuf {
     }
 
     path.to_path_buf()
+}
+
+fn single_quoted(input: &str) -> IResult<&str, &str> {
+    delimited(char('\''), take_while(|c| c != '\''), char('\'')).parse(input)
+}
+
+fn unquoted(input: &str) -> IResult<&str, &str> {
+    take_while1(|c: char| c != '\'' && !c.is_whitespace()).parse(input)
+}
+
+fn fragment(input: &str) -> IResult<&str, &str> {
+    alt((single_quoted, unquoted)).parse(input)
+}
+
+fn word(input: &str) -> IResult<&str, String> {
+    map(many1(fragment), |parts: Vec<&str>| parts.concat()).parse(input)
+}
+
+fn parse_args_command(input: &str) -> IResult<&str, Vec<String>> {
+    separated_list1(space1, word).parse(input)
 }
