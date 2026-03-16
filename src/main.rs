@@ -8,17 +8,8 @@ use std::{fs::DirEntry, io::stdin};
 use anyhow::Context;
 use codecrafters_shell::builtin_commands::BuiltinCommand;
 use codecrafters_shell::executeables::{get_external_executables_in_path, search_for_executable};
+use codecrafters_shell::lexer::Lexer;
 use codecrafters_shell::user_command::UserCommand;
-use nom::branch::alt;
-use nom::bytes::complete::{take_until, take_while, take_while1};
-use nom::bytes::is_not;
-use nom::character::complete::{char, space0, space1};
-use nom::combinator::{map, recognize};
-use nom::multi::{many0, many1, separated_list1};
-use nom::sequence::{delimited, preceded};
-use nom::{IResult, Parser};
-
-use nom::multi::fold;
 
 fn main() -> anyhow::Result<()> {
     let executables = get_external_executables_in_path()?;
@@ -31,6 +22,12 @@ fn main() -> anyhow::Result<()> {
         let stdin = stdin();
 
         stdin.read_line(&mut user_input)?;
+        let lexer = Lexer::new(&user_input);
+
+        for token in lexer {
+            let token = token?;
+            println!("Token {:?}", token)
+        }
 
         if let Some(user_command) = UserCommand::parse_user_input(&user_input) {
             let builtint_command = BuiltinCommand::from_str(user_command.cmd);
@@ -77,15 +74,6 @@ fn maybe_run_executable(executables: &[DirEntry], user_command: UserCommand) -> 
 }
 fn handle_builtin_echo(args: Option<&str>) {
     if let Some(args) = args {
-        match parse_args_command(args) {
-            Ok((input, found)) => {
-                println!("found: {:}", found.join(" "));
-            }
-            Err(err) => {
-                println!("err: {:?}", err)
-            }
-        }
-
         println!("{}", args);
     }
 }
@@ -129,24 +117,4 @@ fn parse_path_from_args(args: &str) -> PathBuf {
     }
 
     path.to_path_buf()
-}
-
-fn single_quoted(input: &str) -> IResult<&str, &str> {
-    delimited(char('\''), take_while(|c| c != '\''), char('\'')).parse(input)
-}
-
-fn unquoted(input: &str) -> IResult<&str, &str> {
-    take_while1(|c: char| c != '\'' && !c.is_whitespace()).parse(input)
-}
-
-fn fragment(input: &str) -> IResult<&str, &str> {
-    alt((single_quoted, unquoted)).parse(input)
-}
-
-fn word(input: &str) -> IResult<&str, String> {
-    map(many1(fragment), |parts: Vec<&str>| parts.concat()).parse(input)
-}
-
-fn parse_args_command(input: &str) -> IResult<&str, Vec<String>> {
-    separated_list1(space1, word).parse(input)
 }

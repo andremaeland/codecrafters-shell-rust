@@ -6,9 +6,11 @@ pub struct UserCommand<'a> {
 impl<'a> UserCommand<'a> {
     pub fn parse_user_input(input: &'a str) -> Option<Self> {
         let input_trimmed = input.trim();
-        let (cmd, rest) = input_trimmed.split_once(" ")?;
+        let mut input_iter = input_trimmed.split_whitespace();
 
-        let rest = if rest.is_empty() { None } else { Some(rest) };
+        let cmd = input_iter.next()?;
+
+        let rest = input_iter.next();
 
         Some(Self { cmd, args: rest })
     }
